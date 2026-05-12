@@ -1,0 +1,71 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: course_platform_db
+    restart: always
+
+    ports:
+      - "5432:5432"
+
+    environment:
+      POSTGRES_DB: course_platform
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+
+    volumes:
+      - course_platform_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d course_platform"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server:
+    build:
+      context: ./server
+
+    container_name: course_platform_server
+
+    restart: always
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    ports:
+      - "4000:4000"
+
+    environment:
+      DATABASE_URL: postgresql://postgres:password@postgres:5432/course_platform
+      JWT_SECRET: supersecret
+
+    volumes:
+      - ./server:/app
+      - /app/node_modules
+
+    command: sh -c "npx prisma migrate deploy && npm run prisma:seed && npm run dev"
+
+  client:
+    build:
+      context: ./client
+
+    container_name: course_platform_client
+
+    restart: always
+
+    depends_on:
+      - server
+
+    ports:
+      - "5173:5173"
+
+    environment:
+      VITE_API_URL: http://localhost:5000
+
+    volumes:
+      - ./client:/app
+      - /app/node_modules
+
+volumes:
+  course_platform_data:
